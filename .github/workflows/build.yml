@@ -53,9 +53,13 @@ jobs:
           $ErrorActionPreference = "Stop"
           $roots = @(
             "${env:ProgramFiles(x86)}\Microsoft Visual Studio .NET 2003",
-            "${env:ProgramFiles(x86)}\Microsoft Visual Studio 8",
+            "${env:ProgramFiles(x86)}\Microsoft Visual Studio",
+            "${env:ProgramFiles(x86)}\Microsoft.NET",
+            "${env:ProgramFiles(x86)}\Microsoft SDKs",
             "${env:ProgramFiles(x86)}\Windows CE Tools",
             "${env:ProgramFiles}\Microsoft Visual Studio .NET 2003",
+            "${env:ProgramFiles}\Microsoft.NET",
+            "${env:ProgramFiles}\Microsoft SDKs",
             "${env:ProgramFiles}\Windows CE Tools"
           ) | Where-Object { Test-Path $_ }
 
@@ -68,6 +72,18 @@ jobs:
             } | Select-Object -First 1
 
           if (-not $forms) {
+            Write-Host "Installed SDK/CE directories:"
+            Get-ChildItem -Path @("${env:ProgramFiles(x86)}\Windows CE Tools", "${env:ProgramFiles(x86)}\Microsoft SDKs") `
+              -Directory -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 100 -ExpandProperty FullName
+            Write-Host "System.Windows.Forms.dll files found:"
+            Get-ChildItem -Path $roots -Filter "System.Windows.Forms.dll" `
+              -File -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 50 -ExpandProperty FullName
+            Write-Host "Compact Framework CAB files found:"
+            Get-ChildItem -Path $roots -Filter "*.cab" -File -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -match "netcf|compact|framework" } |
+              Select-Object -First 50 -ExpandProperty FullName
             throw "The installed SDK did not provide a complete Compact Framework reference assembly set."
           }
 
