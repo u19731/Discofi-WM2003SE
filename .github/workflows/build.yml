@@ -46,6 +46,28 @@ jobs:
             throw "SDK installer failed with exit code $($process.ExitCode)"
           }
 
+      - name: Download and install .NET Compact Framework 1.0 SP3 Developer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "Microsoft.NET.Compact.Framework.Developer.exe"
+          Invoke-WebRequest `
+            -Uri "https://web.archive.org/web/20050405000000id_/https://download.microsoft.com/download/0/6/b/06bda444-5926-4bf6-8ed1-62a644f18bbe/Microsoft%20.NET%20Compact%20Framework%20Developer.exe" `
+            -OutFile $installer
+
+          $hash = (Get-FileHash -Path $installer -Algorithm SHA256).Hash
+          Write-Host ".NET Compact Framework Developer package SHA256: $hash"
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft") {
+            throw "The downloaded .NET Compact Framework Developer installer does not have a valid Microsoft Authenticode signature."
+          }
+          $process = Start-Process -FilePath $installer `
+            -ArgumentList @("/q", "/norestart") `
+            -Wait -PassThru
+          if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
+            throw ".NET Compact Framework Developer installer failed with exit code $($process.ExitCode)"
+          }
+
       - name: Find Compact Framework 1.0 compiler and references
         id: sdk
         shell: pwsh
@@ -70,7 +92,7 @@ jobs:
             } | Select-Object -First 1
 
           if (-not $forms) {
-            throw "The Smartphone 2003 SDK installed successfully, but it does not contain .NET Compact Framework 1.0 compiler references. Install the CF 1.0 developer SDK/Visual Studio .NET 2003 toolchain before building."
+            throw "The Smartphone and .NET Compact Framework Developer packages installed, but no CF 1.0 compiler reference assemblies were found."
           }
 
           $compilerCandidates = @(
