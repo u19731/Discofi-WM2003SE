@@ -56,9 +56,15 @@ jobs:
           Invoke-WebRequest `
             -Uri "https://archive.org/download/NETCFv1SP3/netcf.all.wce4.ARMV4.cab" `
             -OutFile $cab
-          & "$env:WINDIR\System32\expand.exe" $cab "-F:*" $extract
-          if ($LASTEXITCODE -ne 0) {
-            throw "Could not extract the Compact Framework ARMV4 CAB."
+          $sevenZip = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+          if (Test-Path $sevenZip) {
+            & $sevenZip x "-o$extract" -y $cab
+          } else {
+            & "$env:WINDIR\System32\expand.exe" "-F:*" $cab $extract
+          }
+          if ($LASTEXITCODE -ne 0 -or
+              -not (Get-ChildItem -Path $extract -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue)) {
+            throw "Could not extract Compact Framework assemblies from the ARMV4 CAB."
           }
           Write-Host "Extracted CF files:"
           Get-ChildItem -Path $extract -File -Recurse |
@@ -70,15 +76,12 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $roots = @(
-            "${env:ProgramFiles(x86)}\Microsoft Visual Studio .NET 2003",
-            "${env:ProgramFiles(x86)}\Microsoft Visual Studio",
-            "${env:ProgramFiles(x86)}\Microsoft.NET",
-            "${env:ProgramFiles(x86)}\Microsoft SDKs",
-            "${env:ProgramFiles(x86)}\Windows CE Tools",
-            "${env:ProgramFiles}\Microsoft Visual Studio .NET 2003",
-            "${env:ProgramFiles}\Microsoft.NET",
-            "${env:ProgramFiles}\Microsoft SDKs",
-            "${env:ProgramFiles}\Windows CE Tools",
+            "${env:ProgramFiles(x86)}\Microsoft Visual Studio .NET 2003\CompactFrameworkSDK",
+            "${env:ProgramFiles(x86)}\Microsoft.NET\SDK\CompactFramework",
+            "${env:ProgramFiles(x86)}\Windows CE Tools\wce420\SMARTPHONE 2003\Install_files",
+            "${env:ProgramFiles}\Microsoft Visual Studio .NET 2003\CompactFrameworkSDK",
+            "${env:ProgramFiles}\Microsoft.NET\SDK\CompactFramework",
+            "${env:ProgramFiles}\Windows CE Tools\wce420\SMARTPHONE 2003\Install_files",
             (Join-Path $env:RUNNER_TEMP "cf1-armv4")
           ) | Where-Object { Test-Path $_ }
 
@@ -91,18 +94,9 @@ jobs:
             } | Select-Object -First 1
 
           if (-not $forms) {
-            Write-Host "Installed SDK/CE directories:"
-            Get-ChildItem -Path @("${env:ProgramFiles(x86)}\Windows CE Tools", "${env:ProgramFiles(x86)}\Microsoft SDKs") `
-              -Directory -Recurse -ErrorAction SilentlyContinue |
+            Write-Host "Compact Framework assembly candidates:"
+            Get-ChildItem -Path $roots -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue |
               Select-Object -First 100 -ExpandProperty FullName
-            Write-Host "System.Windows.Forms.dll files found:"
-            Get-ChildItem -Path $roots -Filter "System.Windows.Forms.dll" `
-              -File -Recurse -ErrorAction SilentlyContinue |
-              Select-Object -First 50 -ExpandProperty FullName
-            Write-Host "Compact Framework CAB files found:"
-            Get-ChildItem -Path $roots -Filter "*.cab" -File -Recurse -ErrorAction SilentlyContinue |
-              Where-Object { $_.Name -match "netcf|compact|framework" } |
-              Select-Object -First 50 -ExpandProperty FullName
             throw "The installed SDK did not provide a complete Compact Framework reference assembly set."
           }
 
