@@ -46,62 +46,6 @@ jobs:
             throw "SDK installer failed with exit code $($process.ExitCode)"
           }
 
-      - name: Download and install .NET Compact Framework 1.0 SP3 Developer
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $installer = Join-Path $env:RUNNER_TEMP "Microsoft.NET.Compact.Framework.Developer.exe"
-          Invoke-WebRequest `
-            -Uri "https://web.archive.org/web/20050405000000id_/https://download.microsoft.com/download/0/6/b/06bda444-5926-4bf6-8ed1-62a644f18bbe/Microsoft%20.NET%20Compact%20Framework%20Developer.exe" `
-            -OutFile $installer
-
-          $hash = (Get-FileHash -Path $installer -Algorithm SHA256).Hash
-          Write-Host ".NET Compact Framework Developer package SHA256: $hash"
-          $signature = Get-AuthenticodeSignature -FilePath $installer
-          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft") {
-            throw "The downloaded .NET Compact Framework Developer installer does not have a valid Microsoft Authenticode signature."
-          }
-
-          $sevenZip = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
-          if (-not (Test-Path $sevenZip)) {
-            $sevenZip = Join-Path ${env:ProgramFiles(x86)} "7-Zip\7z.exe"
-          }
-          if (-not (Test-Path $sevenZip)) {
-            throw "7-Zip was not found to inspect the signed developer package safely."
-          }
-
-          $payload = Join-Path $env:RUNNER_TEMP "cf1-developer-payload"
-          & $sevenZip x $installer "-o$payload" -y
-          if ($LASTEXITCODE -ne 0) {
-            throw "Could not extract the signed .NET Compact Framework Developer package."
-          }
-
-          $runtimeCab = Join-Path $payload "netcf.all.wce4.ARMV4.cab"
-          if (-not (Test-Path $runtimeCab)) {
-            throw "The signed developer package does not contain the Windows CE 4 ARMV4 runtime CAB."
-          }
-
-          $references = Join-Path $env:RUNNER_TEMP "cf1-armv4"
-          & $sevenZip x $runtimeCab "-o$references" -y
-          if ($LASTEXITCODE -ne 0) {
-            throw "Could not extract the ARMV4 Compact Framework runtime assemblies."
-          }
-          $requiredAssemblies = @(
-            "mscorlib.dll",
-            "System.dll",
-            "System.Drawing.dll",
-            "System.Windows.Forms.dll"
-          )
-          $missingAssemblies = @($requiredAssemblies | Where-Object {
-            -not (Test-Path (Join-Path $references $_))
-          })
-          if ($missingAssemblies.Count -gt 0) {
-            Get-ChildItem -Path $references -File -Recurse |
-              Select-Object -ExpandProperty FullName |
-              Write-Host
-            throw "The ARMV4 runtime CAB does not contain the required compiler assemblies: $($missingAssemblies -join ', ')."
-          }
-
       - name: Find Compact Framework 1.0 compiler and references
         id: sdk
         shell: pwsh
@@ -126,7 +70,7 @@ jobs:
             } | Select-Object -First 1
 
           if (-not $forms) {
-            throw "The Smartphone and .NET Compact Framework Developer packages installed, but no CF 1.0 compiler reference assemblies were found."
+            throw "The Smartphone 2003 SDK does not contain .NET Compact Framework 1.0 compiler references. The SP3 developer redistributable only provides device runtime CABs; the separate CF 1.0 developer SDK/Visual Studio .NET 2003 toolchain is required."
           }
 
           $compilerCandidates = @(
