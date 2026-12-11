@@ -61,11 +61,34 @@ jobs:
           if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft") {
             throw "The downloaded .NET Compact Framework Developer installer does not have a valid Microsoft Authenticode signature."
           }
-          $process = Start-Process -FilePath $installer `
-            -ArgumentList @("/q", "/norestart") `
+
+          $sevenZip = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+          if (-not (Test-Path $sevenZip)) {
+            $sevenZip = Join-Path ${env:ProgramFiles(x86)} "7-Zip\7z.exe"
+          }
+          if (-not (Test-Path $sevenZip)) {
+            throw "7-Zip was not found to inspect the signed developer package safely."
+          }
+
+          $payload = Join-Path $env:RUNNER_TEMP "cf1-developer-payload"
+          & $sevenZip x $installer "-o$payload" -y
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not extract the signed .NET Compact Framework Developer package."
+          }
+
+          $msiPackages = @(Get-ChildItem -Path $payload -Filter "*.msi" -File -Recurse)
+          if ($msiPackages.Count -ne 1) {
+            Get-ChildItem -Path $payload -File -Recurse |
+              Select-Object -ExpandProperty FullName |
+              Write-Host
+            throw "Expected one MSI in the developer package, found $($msiPackages.Count); inspect its payload before installing."
+          }
+
+          $process = Start-Process -FilePath "msiexec.exe" `
+            -ArgumentList @("/i", "`"$($msiPackages[0].FullName)`"", "/qn", "/norestart") `
             -Wait -PassThru
           if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
-            throw ".NET Compact Framework Developer installer failed with exit code $($process.ExitCode)"
+            throw ".NET Compact Framework Developer MSI failed with exit code $($process.ExitCode)"
           }
 
       - name: Find Compact Framework 1.0 compiler and references
