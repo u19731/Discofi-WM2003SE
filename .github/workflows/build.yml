@@ -1,0 +1,144 @@
+name: Build Windows Mobile 2003SE
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag to create after a successful build"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download and install Smartphone 2003 SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "en_smartphone_2003_sdk.msi"
+          Invoke-WebRequest `
+            -Uri "https://archive.org/download/WindowsMobileSDK/en_smartphone_2003_sdk.msi" `
+            -OutFile $installer
+
+          $hash = (Get-FileHash -Path $installer -Algorithm SHA256).Hash
+          Write-Host "Smartphone 2003 SDK MSI SHA256: $hash"
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft") {
+            throw "The downloaded SDK installer does not have a valid Microsoft Authenticode signature."
+          }
+          $process = Start-Process -FilePath "msiexec.exe" `
+            -ArgumentList @("/i", "`"$installer`"", "/qn", "/norestart") `
+            -Wait -PassThru
+          if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
+            throw "SDK installer failed with exit code $($process.ExitCode)"
+          }
+
+      - name: Find Compact Framework 1.0 compiler and references
+        id: sdk
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $roots = @(
+            "${env:ProgramFiles(x86)}\Microsoft Visual Studio .NET 2003",
+            "${env:ProgramFiles(x86)}\Microsoft Visual Studio 8",
+            "${env:ProgramFiles(x86)}\Windows CE Tools",
+            "${env:ProgramFiles}\Microsoft Visual Studio .NET 2003",
+            "${env:ProgramFiles}\Windows CE Tools"
+          ) | Where-Object { Test-Path $_ }
+
+          $forms = Get-ChildItem -Path $roots -Filter "System.Windows.Forms.dll" `
+            -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object {
+              (Test-Path (Join-Path $_.DirectoryName "mscorlib.dll")) -and
+              (Test-Path (Join-Path $_.DirectoryName "System.dll")) -and
+              (Test-Path (Join-Path $_.DirectoryName "System.Drawing.dll"))
+            } | Select-Object -First 1
+
+          if (-not $forms) {
+            throw "The installed SDK did not provide a complete Compact Framework reference assembly set."
+          }
+
+          $compilerCandidates = @(
+            "${env:WINDIR}\Microsoft.NET\Framework\v1.1.4322\csc.exe",
+            "${env:WINDIR}\Microsoft.NET\Framework\v2.0.50727\csc.exe",
+            "${env:WINDIR}\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          )
+          $compiler = $compilerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $compiler) {
+            throw "No C# compiler was found on the Windows runner."
+          }
+
+          "compiler=$compiler" >> $env:GITHUB_OUTPUT
+          "references=$($forms.DirectoryName)" >> $env:GITHUB_OUTPUT
+          Write-Host "Compiler: $compiler"
+          Write-Host "Compact Framework references: $($forms.DirectoryName)"
+
+      - name: Compile ARM executable against Compact Framework 1.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $refs = "${{ steps.sdk.outputs.references }}"
+          $compiler = "${{ steps.sdk.outputs.compiler }}"
+          $output = Join-Path $env:GITHUB_WORKSPACE "Discofi.exe"
+          $sourceFiles = @(
+            "Program.cs",
+            "Json.cs",
+            "DiscordApi.cs",
+            "Storage.cs",
+            "MainForm.cs"
+          ) | ForEach-Object { Join-Path $env:GITHUB_WORKSPACE $_ }
+
+          $arguments = @(
+            "/noconfig",
+            "/nostdlib+",
+            "/langversion:ISO-1",
+            "/target:winexe",
+            "/platform:ARM",
+            "/out:$output",
+            "/reference:$refs\mscorlib.dll",
+            "/reference:$refs\System.dll",
+            "/reference:$refs\System.Drawing.dll",
+            "/reference:$refs\System.Windows.Forms.dll"
+          ) + $sourceFiles
+
+          & $compiler $arguments
+          if ($LASTEXITCODE -ne 0) {
+            throw "C# compilation failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path $output)) {
+            throw "The compiler succeeded but did not produce Discofi.exe"
+          }
+
+      - name: Upload executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Discofi-WM2003SE
+          path: Discofi.exe
+          if-no-files-found: error
+
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" Discofi.exe --title "${{ github.ref_name }}" --generate-notes
+
+      - name: Publish manually requested release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ inputs.release_tag }}" Discofi.exe --target "${{ github.sha }}" --title "${{ inputs.release_tag }}" --generate-notes
