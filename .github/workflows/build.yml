@@ -46,6 +46,24 @@ jobs:
             throw "SDK installer failed with exit code $($process.ExitCode)"
           }
 
+      - name: Extract Compact Framework 1.0 ARM runtime assemblies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cab = Join-Path $env:RUNNER_TEMP "netcf.all.wce4.ARMV4.cab"
+          $extract = Join-Path $env:RUNNER_TEMP "cf1-armv4"
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          Invoke-WebRequest `
+            -Uri "https://archive.org/download/NETCFv1SP3/netcf.all.wce4.ARMV4.cab" `
+            -OutFile $cab
+          & "$env:WINDIR\System32\expand.exe" "-F:*" $cab $extract
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not extract the Compact Framework ARMV4 CAB."
+          }
+          Write-Host "Extracted CF files:"
+          Get-ChildItem -Path $extract -File -Recurse |
+            Select-Object -First 100 -ExpandProperty FullName
+
       - name: Find Compact Framework 1.0 compiler and references
         id: sdk
         shell: pwsh
@@ -60,7 +78,8 @@ jobs:
             "${env:ProgramFiles}\Microsoft Visual Studio .NET 2003",
             "${env:ProgramFiles}\Microsoft.NET",
             "${env:ProgramFiles}\Microsoft SDKs",
-            "${env:ProgramFiles}\Windows CE Tools"
+            "${env:ProgramFiles}\Windows CE Tools",
+            (Join-Path $env:RUNNER_TEMP "cf1-armv4")
           ) | Where-Object { Test-Path $_ }
 
           $forms = Get-ChildItem -Path $roots -Filter "System.Windows.Forms.dll" `
