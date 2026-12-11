@@ -56,7 +56,7 @@ jobs:
           Invoke-WebRequest `
             -Uri "https://archive.org/download/NETCFv1SP3/netcf.all.wce4.ARMV4.cab" `
             -OutFile $cab
-          & "$env:WINDIR\System32\expand.exe" "-F:*" $cab $extract
+          & "$env:WINDIR\System32\expand.exe" $cab "-F:*" $extract
           if ($LASTEXITCODE -ne 0) {
             throw "Could not extract the Compact Framework ARMV4 CAB."
           }
