@@ -3,8 +3,10 @@ using System.Windows.Forms;
 
 namespace Discofi
 {
-    internal static class Program
+    internal sealed class Program
     {
+        private Program() { }
+
         [MTAThread]
         static void Main()
         {

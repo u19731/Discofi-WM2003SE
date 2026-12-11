@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Globalization;
 using System.Text;
 
 namespace Discofi
@@ -50,8 +51,10 @@ namespace Discofi
         public JsonObject GetObject(int index) { return values[index] as JsonObject; }
     }
 
-    public static class Json
+    public sealed class Json
     {
+        private Json() { }
+
         public static object Parse(string text)
         {
             if (text == null) throw new ArgumentNullException("text");
@@ -241,9 +244,8 @@ namespace Discofi
                     while (!AtEnd && char.IsDigit(text[index])) index++;
                 }
                 string number = text.Substring(start, index - start);
-                double value;
-                if (double.TryParse(number, out value)) return value;
-                throw new FormatException("Invalid JSON number");
+                try { return Convert.ToDouble(number, CultureInfo.InvariantCulture); }
+                catch { throw new FormatException("Invalid JSON number"); }
             }
         }
     }

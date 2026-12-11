@@ -1,12 +1,14 @@
 using System;
 using System.IO;
-using System.IO.IsolatedStorage;
 using System.Text;
+using System.Windows.Forms;
 
 namespace Discofi
 {
-    public static class Storage
+    public sealed class Storage
     {
+        private Storage() { }
+
         private const string TokenFile = "token.txt";
         private const string ProxyFile = "proxy.txt";
         public static string DefaultProxy = "http://127.0.0.1:80";
@@ -36,22 +38,23 @@ namespace Discofi
         {
             try
             {
-                IsolatedStorageFile store = IsolatedStorageFile.GetUserStoreForAssembly();
-                if (!store.FileExists(name)) return "";
-                using (IsolatedStorageFileStream stream = store.OpenFile(name, FileMode.Open))
-                using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
+                string path = Path.Combine(Application.StartupPath, name);
+                if (!File.Exists(path)) return "";
+                using (StreamReader reader = new StreamReader(path, Encoding.UTF8))
                 {
                     return reader.ReadToEnd();
                 }
             }
-            catch { return ""; }
+            catch (Exception ex)
+            {
+                throw new IOException("Unable to read " + name + ".", ex);
+            }
         }
 
         private static void Write(string name, string value)
         {
-            IsolatedStorageFile store = IsolatedStorageFile.GetUserStoreForAssembly();
-            using (IsolatedStorageFileStream stream = store.OpenFile(name, FileMode.Create))
-            using (StreamWriter writer = new StreamWriter(stream, Encoding.UTF8))
+            string path = Path.Combine(Application.StartupPath, name);
+            using (StreamWriter writer = new StreamWriter(path, false, Encoding.UTF8))
             {
                 writer.Write(value);
             }

@@ -3,7 +3,7 @@
 This is an independent native port of [Discofi](https://github.com/gtrxAC/Discofi) for:
 
 - Windows Mobile 2003SE Smartphone
-- .NET Compact Framework 1.1
+- .NET Compact Framework 1.0
 - ARM Pocket PC/Smartphone devices
 
 The original project is MIT licensed. See `LICENSE` and `UPSTREAM.md`.
@@ -19,7 +19,7 @@ This repository contains an initial native REST client MVP:
 - Sending messages
 - Editing and deleting messages
 - Proxy settings for `tlsp.goldfishdev.net`
-- Persistent token and proxy settings
+- Token and proxy settings saved beside the executable
 
 The implementation intentionally does not use Discord Gateway, WebSockets, modern C# features, or .NET CF 2.0+ APIs.
 
@@ -52,19 +52,19 @@ Content-Type: application/json
 
 ## Building
 
-Open `DiscofiWM2003.csproj` in Visual Studio 2003/2005 with the .NET Compact Framework 1.1/Smartphone SDK.
+Open `DiscofiWM2003.csproj` in Visual Studio 2003 with the .NET Compact Framework 1.0 Smartphone SDK.
 
 The project is configured as a WinExe targeting:
 
 - `Microsoft Pocket PC 2003/Windows Mobile 2003SE`
-- `.NET Compact Framework 1.1`
+- `.NET Compact Framework 1.0` (runtime version 1.0.4292.00)
 - No JSR APIs
 
 Recommended build name: `Discofi.exe`.
 
 ## Security
 
-Discord tokens grant account access. The app stores the token in isolated storage. It is not encrypted because Windows Mobile 2003SE and CF 1.1 do not provide a portable, configurable keystore. Protect the device and disable storage backups where possible.
+Discord tokens grant account access. The app stores the token as plaintext in `token.txt` beside the executable because isolated storage is not used. Protect the device and do not share or back up this file insecurely.
 
 Do not commit tokens or proxy credentials.
 
