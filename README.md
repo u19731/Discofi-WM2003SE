@@ -52,9 +52,9 @@ Content-Type: application/json
 
 ## Building
 
-Open `DiscofiWM2003.csproj` in Visual Studio 2003 with the .NET Compact Framework 1.0 Smartphone SDK. GitHub Actions also has a Windows build workflow that downloads the Smartphone 2003 SDK installer, compiles the ARM executable against the CF 1.0 reference assemblies, and uploads `Discofi.exe` as a workflow artifact.
+Open `DiscofiWM2003.csproj` in Visual Studio 2003 with the .NET Compact Framework 1.0 developer tools. The GitHub Actions workflow downloads and installs the Smartphone 2003 SDK, but that SDK does not include the CF 1.0 compiler reference assemblies; a build runner also needs the .NET CF 1.0 developer SDK/Visual Studio .NET 2003 toolchain.
 
-Push a `v*` tag to build and publish a GitHub release containing the EXE. A manual workflow run can also publish a release when a `release_tag` is provided.
+Once those developer tools are available to the runner, push a `v*` tag to build and publish a GitHub release containing the EXE. A manual workflow run can also publish a release when a `release_tag` is provided.
 
 The project is configured as a WinExe targeting:
 

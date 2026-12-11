@@ -46,32 +46,6 @@ jobs:
             throw "SDK installer failed with exit code $($process.ExitCode)"
           }
 
-      - name: Extract Compact Framework 1.0 ARM runtime assemblies
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $cab = Join-Path $env:RUNNER_TEMP "netcf.all.wce4.ARMV4.cab"
-          $extract = Join-Path $env:RUNNER_TEMP "cf1-armv4"
-          New-Item -ItemType Directory -Force -Path $extract | Out-Null
-          Invoke-WebRequest `
-            -Uri "https://archive.org/download/NETCFv1SP3/netcf.all.wce4.ARMV4.cab" `
-            -OutFile $cab
-          $sevenZip = Get-Command "7z.exe" -ErrorAction SilentlyContinue
-          if (-not $sevenZip) {
-            choco install 7zip --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw "Could not install 7-Zip." }
-            $sevenZip = Get-Command "7z.exe" -ErrorAction SilentlyContinue
-          }
-          if (-not $sevenZip) { throw "7-Zip was not found on the build runner." }
-          & $sevenZip.Source x "-o$extract" -y $cab
-          if ($LASTEXITCODE -ne 0 -or
-              -not (Get-ChildItem -Path $extract -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue)) {
-            throw "Could not extract Compact Framework assemblies from the ARMV4 CAB."
-          }
-          Write-Host "Extracted CF files:"
-          Get-ChildItem -Path $extract -File -Recurse |
-            Select-Object -First 100 -ExpandProperty FullName
-
       - name: Find Compact Framework 1.0 compiler and references
         id: sdk
         shell: pwsh
@@ -96,10 +70,7 @@ jobs:
             } | Select-Object -First 1
 
           if (-not $forms) {
-            Write-Host "Compact Framework assembly candidates:"
-            Get-ChildItem -Path $roots -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue |
-              Select-Object -First 100 -ExpandProperty FullName
-            throw "The installed SDK did not provide a complete Compact Framework reference assembly set."
+            throw "The Smartphone 2003 SDK installed successfully, but it does not contain .NET Compact Framework 1.0 compiler references. Install the CF 1.0 developer SDK/Visual Studio .NET 2003 toolchain before building."
           }
 
           $compilerCandidates = @(
