@@ -1,0 +1,50 @@
+name: Inspect Visual Studio 2003 Disc 1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Download and inventory Disc 1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iso = Join-Path $env:RUNNER_TEMP "vs2003-disc1.iso"
+          Invoke-WebRequest `
+            -Uri "https://archive.org/download/microsoft-visual-studio-.-net-2003-professional-disc-1/Microsoft%20Visual%20Studio%20.NET%202003%20Professional%20-%20Disc%201.iso" `
+            -OutFile $iso
+
+          Write-Host "Disc 1 size: $((Get-Item $iso).Length) bytes"
+          Write-Host "Disc 1 SHA256: $((Get-FileHash -Path $iso -Algorithm SHA256).Hash)"
+
+          $sevenZip = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+          if (-not (Test-Path $sevenZip)) {
+            $sevenZip = Join-Path ${env:ProgramFiles(x86)} "7-Zip\7z.exe"
+          }
+          if (-not (Test-Path $sevenZip)) {
+            throw "7-Zip was not found to inspect the ISO without running its installers."
+          }
+
+          $listing = & $sevenZip l -slt $iso
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not read the Visual Studio 2003 Disc 1 ISO."
+          }
+          $paths = @($listing | Where-Object { $_ -like "Path = *" } |
+            ForEach-Object { $_.Substring(7) })
+          $matches = @($paths | Where-Object {
+            $_ -match "(?i)(compact.?framework|netcf|cf.?sdk|smart.?device|windows.?ce)"
+          })
+          if ($matches.Count -eq 0) {
+            $matches = @($paths | Where-Object { $_ -match "(?i)\.(msi|cab|exe)$" } |
+              Select-Object -First 100)
+          }
+          $matches | ForEach-Object { Write-Host $_ }
+          if ($matches.Count -eq 0) {
+            throw "No installer payload paths were found in the ISO listing."
+          }
