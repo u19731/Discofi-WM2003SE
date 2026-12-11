@@ -56,12 +56,14 @@ jobs:
           Invoke-WebRequest `
             -Uri "https://archive.org/download/NETCFv1SP3/netcf.all.wce4.ARMV4.cab" `
             -OutFile $cab
-          $sevenZip = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
-          if (Test-Path $sevenZip) {
-            & $sevenZip x "-o$extract" -y $cab
-          } else {
-            & "$env:WINDIR\System32\expand.exe" "-F:*" $cab $extract
+          $sevenZip = Get-Command "7z.exe" -ErrorAction SilentlyContinue
+          if (-not $sevenZip) {
+            choco install 7zip --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Could not install 7-Zip." }
+            $sevenZip = Get-Command "7z.exe" -ErrorAction SilentlyContinue
           }
+          if (-not $sevenZip) { throw "7-Zip was not found on the build runner." }
+          & $sevenZip.Source x "-o$extract" -y $cab
           if ($LASTEXITCODE -ne 0 -or
               -not (Get-ChildItem -Path $extract -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue)) {
             throw "Could not extract Compact Framework assemblies from the ARMV4 CAB."
