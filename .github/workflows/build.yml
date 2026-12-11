@@ -2,8 +2,6 @@ name: Build Windows Mobile 2003SE
 
 on:
   push:
-    branches:
-      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -18,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-2022
+    runs-on: [self-hosted, windows, x64]
     timeout-minutes: 45
     steps:
       - name: Check out source
@@ -28,6 +26,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $installedSdk = @(
+            "${env:ProgramFiles(x86)}\Windows CE Tools\wce420\SMARTPHONE 2003",
+            "${env:ProgramFiles}\Windows CE Tools\wce420\SMARTPHONE 2003"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($installedSdk) {
+            Write-Host "Smartphone 2003 SDK is already installed at $installedSdk"
+            exit 0
+          }
+
           $installer = Join-Path $env:RUNNER_TEMP "en_smartphone_2003_sdk.msi"
           Invoke-WebRequest `
             -Uri "https://archive.org/download/WindowsMobileSDK/en_smartphone_2003_sdk.msi" `
